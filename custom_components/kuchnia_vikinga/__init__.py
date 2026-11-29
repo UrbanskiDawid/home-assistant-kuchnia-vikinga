@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 import aiohttp
@@ -19,6 +20,8 @@ from homeassistant.loader import async_get_integration
 from .api import VikingClient
 from .const import CARD_URL, DOMAIN, VOTES
 
+_LOGGER = logging.getLogger(__name__)
+
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 VOTE_SCHEMA = vol.Schema(
@@ -35,16 +38,22 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         for sensor in list(hass.data[DOMAIN].values()):
             if await sensor.async_vote(name, call.data["vote"]):
                 return
+        _LOGGER.warning("Vote ignored: no meal named '%s' in today's menu", name)
         raise ServiceValidationError(f"No meal named '{name}' in today's menu")
 
     hass.services.async_register(DOMAIN, "vote", vote, schema=VOTE_SCHEMA)
 
     # The dashboard card ships with the integration, no separate download needed.
     if hass.http is not None and "frontend" in hass.config.components:
-        version = (await async_get_integration(hass, DOMAIN)).version
-        card = Path(__file__).parent / "www" / "kuchnia-vikinga-card.js"
-        await hass.http.async_register_static_paths([StaticPathConfig(CARD_URL, str(card), False)])
-        add_extra_js_url(hass, f"{CARD_URL}?v={version}")
+        try:
+            version = (await async_get_integration(hass, DOMAIN)).version
+            card = Path(__file__).parent / "www" / "kuchnia-vikinga-card.js"
+            await hass.http.async_register_static_paths(
+                [StaticPathConfig(CARD_URL, str(card), False)]
+            )
+            add_extra_js_url(hass, f"{CARD_URL}?v={version}")
+        except Exception:  # noqa: BLE001
+            _LOGGER.exception("Registering the dashboard card failed")
     return True
 
 

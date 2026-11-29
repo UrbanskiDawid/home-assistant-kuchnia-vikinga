@@ -4,7 +4,22 @@
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
+const TZ = "Europe/Warsaw";
+const todayIso = () => new Intl.DateTimeFormat("sv-SE", { timeZone: TZ }).format(new Date()); // YYYY-MM-DD
+const fmtDate = (iso) =>
+  new Date(`${iso}T12:00:00`).toLocaleDateString("pl-PL", { weekday: "short", day: "numeric", month: "long", year: "numeric" });
+
 class KuchniaVikingaCard extends HTMLElement {
+  connectedCallback() {
+    // Re-check staleness even when HA pushes no updates (e.g. midnight passes).
+    this._timer = setInterval(() => this._render(), 60000);
+    if (this._config) this._render();
+  }
+
+  disconnectedCallback() {
+    clearInterval(this._timer);
+  }
+
   setConfig(config) {
     this._config = { entity: "sensor.kuchnia_vikinga_dzisiaj", title: "Kuchnia Vikinga – dziś", ...config };
     this._state = undefined;
@@ -25,19 +40,33 @@ class KuchniaVikingaCard extends HTMLElement {
 
   _onClick(ev) {
     const btn = ev.target.closest("button[data-vote]");
-    if (!btn) return;
+    if (!btn || this._problem()) return;
     const meal = this._meals()[Number(btn.dataset.index)];
     if (meal.vote === btn.dataset.vote) return;
     this._hass.callService("kuchnia_vikinga", "vote", { name: meal.name, vote: btn.dataset.vote });
   }
 
   _meals() {
-    return this._state?.attributes?.meals ?? [];
+    return this._problem() ? [] : this._state?.attributes?.meals ?? [];
+  }
+
+  // Why the data can't be shown (null = data is fresh and valid).
+  _problem() {
+    const st = this._state;
+    if (!st) return `Brak encji ${this._config.entity}`;
+    const a = st.attributes ?? {};
+    if (a.error) return `Nie udało się pobrać danych: ${a.error}`;
+    if (st.state === "unavailable" || st.state === "unknown" || !a.date)
+      return "Nie udało się pobrać danych (brak danych z serwera).";
+    if (a.date !== todayIso()) return `Dane nieaktualne (z dnia ${fmtDate(a.date)}).`;
+    return null;
   }
 
   _render() {
+    if (!this.shadowRoot || !this._config) return;
     // Keep expanded rows expanded across re-renders (e.g. after a vote).
     const open = new Set([...this.shadowRoot.querySelectorAll("details[open]")].map((d) => d.dataset.name));
+    const problem = this._problem();
     const meals = this._meals();
     const rows = meals
       .map(
@@ -73,10 +102,16 @@ class KuchniaVikingaCard extends HTMLElement {
         summary { cursor: pointer; }
         .ingredients { margin-top: 8px; font-size: 0.85em; color: var(--secondary-text-color); }
         .empty { font-style: italic; color: var(--secondary-text-color); }
+        .date { margin-bottom: 4px; font-weight: 500; color: var(--secondary-text-color); }
+        .error { min-height: 80px; display: flex; align-items: center; justify-content: center;
+                 text-align: center; padding: 16px; border: 2px dashed var(--error-color, #f44336);
+                 border-radius: 8px; color: var(--error-color, #f44336); }
       </style>
       <ha-card header="${esc(this._config.title)}">
         <div class="card-content">
-          ${this._state ? rows || '<div class="empty">Brak dostawy dzisiaj.</div>' : `<div class="empty">Brak encji ${esc(this._config.entity)}</div>`}
+          ${problem
+            ? `<div class="error">${esc(problem)}</div>`
+            : `<div class="date">${esc(fmtDate(this._state.attributes.date))}</div>${rows || '<div class="empty">Brak dostawy dzisiaj.</div>'}`}
         </div>
       </ha-card>`;
   }

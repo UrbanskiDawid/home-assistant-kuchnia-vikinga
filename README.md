@@ -56,10 +56,12 @@ Następnie uruchom ponownie Home Assistant.
 
 Integracja tworzy jeden sensor, `sensor.kuchnia_vikinga_dzisiaj`:
 - **stan**: liczba posiłków dostarczonych dzisiaj (0, jeśli nie ma dostawy)
-- **atrybuty**: `date` oraz `meals`, czyli lista `{meal, name, kcal, ingredients, vote}`
+- **atrybuty**: `date` (dzień, którego dotyczą dane), `error` (komunikat, gdy ostatnie pobranie się nie udało), `updated` oraz `meals`, czyli lista `{meal, name, kcal, ingredients, vote}`
 
 Panel jest odpytywany **co godzinę** (5 minut po pełnej godzinie) oraz tuż po każdej ocenie.
-Jeśli pobranie się nie uda, integracja ponawia próbę przy następnym odpytaniu.
+Jeśli pobranie się nie uda, błąd trafia do logów HA (*Ustawienia → System → Logi*), sensor
+przechodzi w stan `unknown` z pustą listą `meals` i atrybutem `error` (stare dane nie są
+pokazywane), a integracja ponawia próbę przy następnym odpytaniu.
 
 ## Karta na dashboard
 
@@ -71,6 +73,9 @@ Edytuj dashboard → *Dodaj kartę* → wyszukaj **Kuchnia Vikinga** albo wklej 
 ```yaml
 type: custom:kuchnia-vikinga-card
 ```
+
+Karta pokazuje datę, której dotyczą dane. Gdy dane nie mogą zostać pobrane albo są z innego dnia,
+zamiast posiłków widać puste pole z opisem błędu.
 
 Opcjonalnie: `entity` (domyślnie `sensor.kuchnia_vikinga_dzisiaj`) i `title`.
 

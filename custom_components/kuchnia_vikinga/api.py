@@ -5,7 +5,12 @@ Kept free of Home Assistant imports so it can be tested on its own.
 
 from __future__ import annotations
 
+import logging
 from datetime import date
+
+import aiohttp
+
+_LOGGER = logging.getLogger(__name__)
 
 BASE_URL = "https://panel.kuchniavikinga.pl"
 
@@ -78,34 +83,52 @@ class VikingClient:
         return self._session.request(method, BASE_URL + path, headers=headers, **kwargs)
 
     async def _get_json(self, path: str):
-        async with self._request("GET", path) as resp:
-            if resp.status != 200:
-                raise VikingError(f"GET {path}: HTTP {resp.status}")
-            return await resp.json(content_type=None)
+        _LOGGER.debug("GET %s", path)
+        try:
+            async with self._request("GET", path) as resp:
+                if resp.status != 200:
+                    raise VikingError(f"GET {path}: HTTP {resp.status}")
+                return await resp.json(content_type=None)
+        except VikingError:
+            raise
+        except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+            raise VikingError(f"GET {path}: {type(err).__name__}: {err}") from err
 
     async def login(self) -> None:
         """Replay the browser login flow; the session cookie stays in the jar."""
-        for path in (
-            "/logowanie",
-            "/api/profile/accounts",
-            "/api/open/analytical-tools-settings?companyName=kuchniavikinga&host=panel.kuchniavikinga.pl",
-        ):
-            async with self._request("GET", path) as resp:
-                await resp.read()
-        async with self._request(
-            "POST",
-            "/api/auth/login",
-            data={"username": self._username, "password": self._password},
-        ) as resp:
-            if resp.status in (401, 403):
-                raise VikingAuthError("Invalid username or password")
-            if resp.status != 200:
-                raise VikingError(f"Login failed: HTTP {resp.status}")
+        _LOGGER.debug("Logging in to %s", BASE_URL)
+        try:
+            for path in (
+                "/logowanie",
+                "/api/profile/accounts",
+                "/api/open/analytical-tools-settings?companyName=kuchniavikinga&host=panel.kuchniavikinga.pl",
+            ):
+                async with self._request("GET", path) as resp:
+                    await resp.read()
+            async with self._request(
+                "POST",
+                "/api/auth/login",
+                data={"username": self._username, "password": self._password},
+            ) as resp:
+                if resp.status in (401, 403):
+                    raise VikingAuthError("Invalid username or password")
+                if resp.status != 200:
+                    raise VikingError(f"Login failed: HTTP {resp.status}")
+        except VikingError:
+            raise
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise VikingError(f"Login failed: {type(err).__name__}: {err}") from err
 
     async def _post_json(self, path: str, body: dict) -> None:
-        async with self._request("POST", path, json=body) as resp:
-            if resp.status not in (200, 201, 204):
-                raise VikingError(f"POST {path}: HTTP {resp.status}")
+        _LOGGER.debug("POST %s", path)
+        try:
+            async with self._request("POST", path, json=body) as resp:
+                if resp.status not in (200, 201, 204):
+                    raise VikingError(f"POST {path}: HTTP {resp.status}")
+        except VikingError:
+            raise
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise VikingError(f"POST {path}: {type(err).__name__}: {err}") from err
 
     async def set_vote(self, menu_meal_id: int, vote: str) -> None:
         """Store a 👍/👎 for a meal on the panel (a new vote overwrites the old one)."""
@@ -126,8 +149,8 @@ class VikingClient:
         try:
             async with self._request("POST", "/api/auth/logout") as resp:
                 await resp.read()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("Logout failed (ignored): %s", err)
 
     async def todays_meals(self, day: date) -> list[dict]:
         """Log in, collect the meals delivered on day across active orders, log out."""
