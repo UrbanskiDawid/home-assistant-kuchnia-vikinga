@@ -7,7 +7,7 @@ const esc = (s) =>
 const TZ = "Europe/Warsaw";
 const todayIso = () => new Intl.DateTimeFormat("sv-SE", { timeZone: TZ }).format(new Date()); // YYYY-MM-DD
 const fmtDate = (iso) =>
-  new Date(`${iso}T12:00:00`).toLocaleDateString("pl-PL", { weekday: "short", day: "numeric", month: "long", year: "numeric" });
+  `${iso} (${new Date(`${iso}T12:00:00`).toLocaleDateString("pl-PL", { weekday: "long" })})`; // YYYY-MM-DD (dzień tygodnia)
 
 class KuchniaVikingaCard extends HTMLElement {
   connectedCallback() {
@@ -21,7 +21,7 @@ class KuchniaVikingaCard extends HTMLElement {
   }
 
   setConfig(config) {
-    this._config = { entity: "sensor.kuchnia_vikinga_dzisiaj", title: "Kuchnia Vikinga – dziś", ...config };
+    this._config = { entity: "sensor.kuchnia_vikinga_dzisiaj", title: "Kuchnia Vikinga", ...config };
     this._state = undefined;
     if (!this.shadowRoot) {
       this.attachShadow({ mode: "open" });
@@ -81,7 +81,7 @@ class KuchniaVikingaCard extends HTMLElement {
             </button>
           </div>
           <details data-name="${esc(m.name)}" ${open.has(m.name) ? "open" : ""}>
-            <summary><b>${esc(m.meal)}</b> — ${esc(m.name)} <small>(${esc(m.kcal)} kcal)</small></summary>
+            <summary><small class="kcal"><span class="num">${esc(m.kcal)}</span> kcal</small> <b>${esc(m.meal)}</b> — ${esc(m.name)}</summary>
             <div class="ingredients">${(m.ingredients ?? []).map(esc).join(" · ")}</div>
           </details>
         </div>`
@@ -100,6 +100,9 @@ class KuchniaVikingaCard extends HTMLElement {
         button.down { color: var(--error-color, #f44336); }
         details { flex: 1; min-width: 0; padding-top: 8px; }
         summary { cursor: pointer; }
+        /* kcal column: right-aligned, padded for up to 4 digits (9999) */
+        .kcal .num { display: inline-block; min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
+        .kcal { margin-right: 4px; }
         .ingredients { margin-top: 8px; font-size: 0.85em; color: var(--secondary-text-color); }
         .empty { font-style: italic; color: var(--secondary-text-color); }
         .date { margin-bottom: 4px; font-weight: 500; color: var(--secondary-text-color); }
