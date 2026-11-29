@@ -81,7 +81,7 @@ class KuchniaVikingaCard extends HTMLElement {
             </button>
           </div>
           <details data-name="${esc(m.name)}" ${open.has(m.name) ? "open" : ""}>
-            <summary><small class="kcal"><span class="num">${esc(m.kcal)}</span> kcal</small> <b>${esc(m.meal)}</b> — ${esc(m.name)}</summary>
+            <summary><small class="kcal"><span class="num">${esc(m.kcal)}</span> kcal</small> <b class="meal">${esc(m.meal)}</b> — ${esc(m.name)}</summary>
             <div class="ingredients">${(m.ingredients ?? []).map(esc).join(" · ")}</div>
           </details>
         </div>`
@@ -103,6 +103,8 @@ class KuchniaVikingaCard extends HTMLElement {
         /* kcal column: right-aligned, padded for up to 4 digits (9999) */
         .kcal .num { display: inline-block; min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
         .kcal { margin-right: 4px; }
+        /* meal label column: fixed width so dish names start in the same column */
+        .meal { display: inline-block; min-width: 13ch; }
         .ingredients { margin-top: 8px; font-size: 0.85em; color: var(--secondary-text-color); }
         .empty { font-style: italic; color: var(--secondary-text-color); }
         .date { margin-bottom: 4px; font-weight: 500; color: var(--secondary-text-color); }
